@@ -738,8 +738,8 @@ class LEAOrchestratorMCP:
             # Get current difficulty via MCP
             current_difficulty = await self._get_current_difficulty_mcp(course, session_context)
             
-            # Get interaction count
-            interaction_count = mastery_data.get("total_interactions", 0) + 1
+            # Q: interactions in this session
+            interaction_count = self._session_interactions(session_context)
             
             # Task type classification
             task_type = self._classify_task_type(interaction_type, student_input)
@@ -749,7 +749,7 @@ class LEAOrchestratorMCP:
                 self.cl_params['beta_0'] +
                 self.cl_params['beta_1'] * current_difficulty +
                 self.cl_params['beta_2'] * (1 - recent_accuracy) +
-                self.cl_params['beta_4'] * (interaction_count * 0.1) +
+                self.cl_params['beta_4'] * interaction_count +
                 self.cl_params['beta_5'] * task_type
             )
             
@@ -759,7 +759,7 @@ class LEAOrchestratorMCP:
             # Calculate motivation with mastery context
             motivation_score = self._calculate_motivation_from_mastery(mastery_data)
             
-            # Calculate fatigue
+            # Fatigue uses the same session count
             fatigue_level = min(1.0, interaction_count * 0.02)
             
             # Determine scaffolding
@@ -1576,8 +1576,8 @@ class LEAOrchestratorMCP:
             week = state.get("selected_week", 1)
             week_difficulty = await self._get_week_difficulty_mcp(course, week)
             
-            # Get interaction count from mastery data
-            interaction_count = mastery_data.get("total_interactions", 0)
+            # Q: messages in this chat session
+            interaction_count = state.get("session_metadata", {}).get("message_count", 0)
             
             # Calculate cognitive load
             cognitive_load = self._calculate_cognitive_load_formula(
@@ -1894,6 +1894,14 @@ Remember: "Slide In. Study Up. Show Off." - Keep it friendly!"""
             print(f"DEBUG: Error updating {interaction_type.value} mastery via MCP: {e}")
     
     # Helper methods
+    @staticmethod
+    def _session_interactions(session_context: Dict[str, Any]) -> int:
+        """Q: interactions so far in the current session (at least 1)."""
+        try:
+            return max(1, int(session_context.get("interaction_count", 1)))
+        except (TypeError, ValueError):
+            return 1
+
     def _calculate_cognitive_load_formula(self, accuracy: float, difficulty: float, interaction_count: int) -> float:
         """Calculate cognitive load using research formula"""
         cl = (
